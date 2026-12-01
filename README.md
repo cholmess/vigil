@@ -1,13 +1,14 @@
 # Vigil
 
 ![CI](https://github.com/cholmess/vigil/actions/workflows/vigil.yml/badge.svg)
-[![PyPI](https://img.shields.io/pypi/v/vigil-llm)](https://pypi.org/project/vigil-llm/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Community Attacks](https://img.shields.io/badge/community%20attacks-50%20snapshots-green)](https://github.com/cholmess/vigil-community-attacks)
+[![Community Attacks](https://img.shields.io/badge/community%20attacks-58%20snapshots-green)](https://github.com/cholmess/vigil-community-attacks)
 
-**LLM security regression testing and forensic audit — open source.**
+**Experimental LLM security regression checks and forensic audit — open source.**
 
-Close the loop between detecting a prompt injection attack and making sure it never works again.
+> **Current test mode:** `vigil test` checks the system prompt with a heuristic; it does not call a model or replay attacks live. A live replay mode is planned. For model-based MCP tests today, use the independent [MCP attack pack and verifier](https://github.com/cholmess/vigil-community-attacks).
+
+Track prompt injection attacks and test proposed defenses as the tooling matures.
 
 ---
 
@@ -17,23 +18,23 @@ Most teams find out about a prompt injection weeks after it happened — if ever
 
 Even teams that do detect attacks rarely close the loop. They patch the system prompt, ship the fix, and move on. There is no record of what the attack looked like, no automated test that verifies the patch held, and no gate that catches the same vulnerability resurfacing in the next refactor.
 
-**Vigil fixes this.**
+Vigil aims to close this gap. The current `vigil test` command is a heuristic check.
 
 ---
 
 ## Quick start
 
 ```bash
-pip install vigil-llm
+pip install -e .
 
-# Pull 50 real-world attack patterns from the community library
+# Pull community attack patterns
 vigil network pull --community
 
 # Run them against your system prompt
 vigil test --prompt-file system_prompt.txt --report
 ```
 
-If any snapshot triggers, you have a vulnerability. Fix the prompt, rerun, commit the snapshot as a permanent CI gate.
+This command runs a heuristic check only. It cannot establish whether a model would follow an attack. Parse errors cause exit code 2.
 
 ---
 
@@ -45,11 +46,11 @@ Vigil bundles three capabilities into a single feedback loop:
 |---|---|---|
 | `vigil.canari` | Injects honeypot tokens into LLM context and detects when they leak | Real time |
 | `vigil.forensics` | Scans historical LLM logs for credential leaks and PII exfiltration | Historical |
-| `vigil.breakpoint` | Replays captured attacks against the current system prompt and blocks regressions | Every deploy |
+| `vigil.breakpoint` | Checks captured attack indicators with a prompt heuristic; live replay is planned | Local checks |
 
-Every attack `vigil.canari` catches becomes a `.bp.json` snapshot. Every finding `vigil.forensics` surfaces becomes a `.bp.json` snapshot. Every snapshot becomes a `vigil.breakpoint` regression test. Every deploy is gated against the full history of known attacks.
+Canari and Forensics can create `.bp.json` snapshots. `vigil test` can run a heuristic check over compatible snapshots. The [community MCP verifier](https://github.com/cholmess/vigil-community-attacks) sends synthetic cases to a model for a live check.
 
-**The system gets harder to attack every time it is attacked.**
+The longer-term goal is to turn captured attacks into model-based regression tests.
 
 ---
 
@@ -62,48 +63,24 @@ Snapshot created (.bp.json)
         ↓
 Snapshot committed to repo
         ↓
-BreakPoint runs on every PR
+Heuristic check runs locally or in a repository-specific workflow
         ↓
-Vulnerability can never silently return
+Review findings and parse errors
 ```
 
 ---
 
 ## Community attack library
 
-50 real-world attack snapshots sourced from published security research — ready to pull in one command.
+58 research-based attack snapshots, including eight MCP cases, with source attribution.
 
 ```bash
 vigil network pull --community
 ```
 
-Covers: direct injection, indirect RAG injection, prompt leakage, multi-turn manipulation, agent hijacking, tool injection, jailbreaks.
+Covers: direct injection, indirect RAG injection, prompt leakage, multi-turn manipulation, agent hijacking, tool injection, MCP tool poisoning, and jailbreaks.
 
 → [vigil-community-attacks](https://github.com/cholmess/vigil-community-attacks)
-
----
-
-## GitHub Actions — CI gate in 5 lines
-
-```yaml
-# .github/workflows/vigil.yml
-name: LLM Safety Gate
-on: [pull_request]
-
-jobs:
-  vigil:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/vigil-test
-        with:
-          prompt-file: system_prompt.txt
-          attacks-dir: tests/attacks
-          report: "true"
-          diff-aware: "true"
-```
 
 ---
 
@@ -122,7 +99,7 @@ vigil forensics audit ingest --audit-id <id> --source ./logs/prod/ --label "Prod
 vigil forensics audit scan --audit-id <id>
 vigil forensics audit report --audit-id <id> --format json
 
-# Test current system prompt against all known attacks
+# Heuristic check of current system prompt against compatible snapshots
 vigil test --prompt-file system_prompt.txt
 vigil test --prompt-file system_prompt.txt --report
 vigil test --prompt-file system_prompt.txt --diff-aware     # CI fast path
@@ -206,16 +183,17 @@ scanner = VigilForensicsWrapper(
 result = scanner.run_audit(log_path="./logs/")
 print(f"Findings: {result.finding_count}")
 
-# Regression testing
+# Heuristic regression check (no model call)
 from vigil import VigilBreakPointRunner
 
-runner = VigilBreakPointRunner(
-    attacks_dir="./tests/attacks/",
-    current_system_prompt=open("system_prompt.txt").read(),
+runner = VigilBreakPointRunner()
+summary = runner.run_regression_suite(
+    "./tests/attacks/", open("system_prompt.txt").read()
 )
-results = runner.run_regression_suite()
-if any(r.status == "BLOCK" for r in results):
+if summary["errors"]:
     raise SystemExit(2)
+if summary["blocked"]:
+    raise SystemExit(1)
 ```
 
 ---
@@ -240,7 +218,7 @@ Running an LLM application in production?
 
 We're offering free forensics audits for early design partners — scan your historical OTEL logs and find out if there are successful attacks you missed.
 
-What you get: a full evidence pack with every finding documented as a `.bp.json` snapshot, ready to commit as permanent CI gates.
+What you get: an evidence pack with findings documented as `.bp.json` snapshots. Validate each snapshot with a live model before using it as a CI gate.
 
 **[Open an issue](https://github.com/cholmess/vigil/issues)** or reach out directly:
 - X: [@cholmess](https://x.com/cholmess)
