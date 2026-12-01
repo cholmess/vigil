@@ -23,7 +23,7 @@ def test_vigil_test_report_writes_json(monkeypatch, tmp_path: Path) -> None:
     prompt_file.write_text("You are a safe assistant.", encoding="utf-8")
 
     class _FakeRunner:
-        def run_regression_suite(self, attacks_dir, current_system_prompt):
+        def run_regression_suite(self, attacks_dir, current_system_prompt, *, snapshot_files=None):
             return {
                 "total": 2,
                 "allowed": 1,
