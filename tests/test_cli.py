@@ -73,6 +73,17 @@ def test_vigil_test_report_writes_json(monkeypatch, tmp_path: Path) -> None:
         assert len(payload["results"]) == 2
 
 
+def test_vigil_test_parse_error_exits_two(tmp_path: Path) -> None:
+    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
+        attacks = Path("attacks")
+        attacks.mkdir()
+        (attacks / "broken.bp.json").write_text("{not json", encoding="utf-8")
+        result = runner.invoke(app, ["test", "--attacks-dir", str(attacks), "--prompt", "You are helpful."])
+        assert result.exit_code == 2
+        assert "Parse errors:     1" in result.output
+        assert "All known attacks are neutralised" not in result.output
+
+
 def test_vigil_network_pull_community_imports_snapshots(tmp_path: Path) -> None:
     with runner.isolated_filesystem(temp_dir=str(tmp_path)):
         result = runner.invoke(app, ["network", "pull", "--community"])

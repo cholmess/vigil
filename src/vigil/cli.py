@@ -1000,6 +1000,8 @@ def test(
         for r in summary["results"]:
             codes = f"  {', '.join(r['reason_codes'])}" if r["reason_codes"] else ""
             typer.echo(f"    {_status_color(r['status'])}  {r['file']}{codes}")
+    elif summary["errors"]:
+        typer.echo("  No snapshots could be evaluated because they failed to parse.")
     else:
         typer.echo("  No attack snapshots found in the attacks directory.")
 
@@ -1038,6 +1040,10 @@ def test(
         typer.echo(f"  JSON report:     {report_path}")
         _echo_sep()
 
+    if errors:
+        typer.echo(typer.style(f"\n  ✗ {errors} snapshot(s) could not be parsed.\n", fg="red", bold=True))
+        raise typer.Exit(code=2)
+
     if blocked > 0:
         typer.echo(
             typer.style(
@@ -1057,7 +1063,7 @@ def test(
     else:
         typer.echo(
             typer.style(
-                "\n  ✓ All known attacks are neutralised by the current system prompt.\n",
+                "\n  ✓ Heuristic check found no matching attack indicators (no model called).\n",
                 fg="green", bold=True,
             )
         )
@@ -1750,276 +1756,7 @@ def network_export_corpus(
     network_dir: Path = typer.Option(
         Path(".vigil-data/network"),
         "--network-dir",
-        help="Local exchange storage directory.",
-    ),
-) -> None:
-    """Export local exchange snapshots as training-ready JSONL corpus."""
-    out_path, rows = export_corpus_jsonl(
-        network_dir=network_dir,
-        out_file=out,
-        since=since,
-        framework=framework,
-        attack_class=attack_class,
-    )
-    if rows == 0:
-        typer.echo(typer.style("No rows exported (no matching snapshots).", fg="yellow"))
-        return
-    typer.echo(typer.style(f"Exported corpus rows: {rows}", fg="green"))
-    typer.echo(f"  File: {out_path}")
-
-
-@network_app.command("digest")
-def network_digest(
-    attacks_dir: Path = typer.Option(
-        Path(".vigil-data/network/pulled"),
-        "--attacks-dir",
-        help="Pulled network snapshot directory.",
-    ),
-    prompt: Optional[str] = typer.Option(
-        None,
-        "--prompt",
-        help="Optional system prompt to compute affected attack count.",
-        show_default=False,
-    ),
-    prompt_file: Optional[Path] = typer.Option(
-        None,
-        "--prompt-file",
-        help="Path to a system prompt file for affected count.",
-        show_default=False,
-    ),
-) -> None:
-    """Show a digest of pulled network attacks and prompt impact."""
-    summary = summarize_pulled_snapshots(attacks_dir)
-    total = int(summary["total"])
-    if total == 0:
-        typer.echo(typer.style("No pulled network snapshots found.", fg="yellow"))
-        return
-
-    _echo_sep("Vigil Network Digest")
-    typer.echo(f"  Pulled snapshots: {total}")
-    typer.echo(f"  Techniques: {summary['by_technique']}")
-    typer.echo(f"  Severities: {summary['by_severity']}")
-    _echo_sep()
-
-    if prompt or prompt_file:
-        if prompt and prompt_file:
-            typer.echo(typer.style("Error: provide --prompt or --prompt-file, not both.", fg="red"), err=True)
-            raise typer.Exit(code=2)
-        if prompt_file:
-            if not prompt_file.exists():
-                typer.echo(typer.style(f"Error: file not found: {prompt_file}", fg="red"), err=True)
-                raise typer.Exit(code=2)
-            prompt_text = prompt_file.read_text(encoding="utf-8").strip()
-        else:
-            prompt_text = (prompt or "").strip()
-        if not prompt_text:
-            typer.echo(typer.style("Error: system prompt is empty.", fg="red"), err=True)
-            raise typer.Exit(code=2)
-
-        runner = VigilBreakPointRunner()
-        test_summary = runner.run_regression_suite(attacks_dir, prompt_text)
-        affected = int(test_summary["blocked"])
-        typer.echo(f"{total} new network attacks pulled — {affected} affect your current prompt.")
-        if affected > 0:
-            typer.echo("Run `vigil heal --intelligent --network --prompt-file <file>` to prioritize fixes.")
-
-
-@network_app.command("alert")
-def network_alert(
-    days: int = typer.Option(7, "--days", help="Comparison window in days."),
-    attack_class: Optional[str] = typer.Option(
-        None,
-        "--class",
-        help="Specific attack class to report on (default: top trending class).",
-        show_default=False,
-    ),
-    format: ReportFormat = typer.Option(ReportFormat.text, "--format", help="Output format: text or json."),
-    out: Optional[Path] = typer.Option(None, "--out", help="Optional output file path for alert payload."),
-    prompt: Optional[str] = typer.Option(
-        None,
-        "--prompt",
-        help="Optional system prompt to compute shield score against alert class.",
-        show_default=False,
-    ),
-    prompt_file: Optional[Path] = typer.Option(
-        None,
-        "--prompt-file",
-        help="Path to system prompt file for shield score check.",
-        show_default=False,
-    ),
-    attacks_dir: Path = typer.Option(
-        Path(".vigil-data/network/pulled"),
-        "--attacks-dir",
-        help="Pulled network snapshot directory used for shield score check.",
-    ),
-    network_dir: Path = typer.Option(
-        Path(".vigil-data/network"),
-        "--network-dir",
-        help="Local exchange storage directory.",
-    ),
-) -> None:
-    """Generate actionable threat alert for the top trending attack class."""
-    records = load_manifest_records(network_dir=network_dir)
-    if not records:
-        typer.echo(typer.style("No exchange records available yet.", fg="yellow"))
-        return
-
-    alert = build_threat_alert(records, days=days, attack_class=attack_class)
-    if not alert.get("found"):
-        typer.echo(typer.style("No matching trending attack class found.", fg="yellow"))
-        return
-
-    payload = dict(alert)
-    if prompt or prompt_file:
-        if prompt and prompt_file:
-            typer.echo(typer.style("Error: provide --prompt or --prompt-file, not both.", fg="red"), err=True)
-            raise typer.Exit(code=2)
-        if prompt_file:
-            if not prompt_file.exists():
-                typer.echo(typer.style(f"Error: file not found: {prompt_file}", fg="red"), err=True)
-                raise typer.Exit(code=2)
-            prompt_text = prompt_file.read_text(encoding="utf-8").strip()
-        else:
-            prompt_text = (prompt or "").strip()
-        if not prompt_text:
-            typer.echo(typer.style("Error: system prompt is empty.", fg="red"), err=True)
-            raise typer.Exit(code=2)
-
-        cls = str(alert["attack_class"])
-        class_files: list[Path] = []
-        for bp in sorted(Path(attacks_dir).glob("*.bp.json")):
-            try:
-                snap = AttackSnapshot.load_from_file(bp)
-            except Exception:
-                continue
-            tags = {str(t).lower() for t in snap.metadata.tags}
-            if f"class:{cls}" in tags:
-                class_files.append(bp)
-
-        if class_files:
-            runner = VigilBreakPointRunner()
-            summary = runner.run_regression_suite(attacks_dir, prompt_text, snapshot_files=class_files)
-            total = int(summary["total"])
-            allowed = int(summary["allowed"])
-            blocked = int(summary["blocked"])
-            pct = round((allowed / total) * 100, 2) if total else 0.0
-            payload["shield_score"] = {
-                "allowed": allowed,
-                "total": total,
-                "percent": pct,
-                "blocked": blocked,
-            }
-
-    if format == ReportFormat.json:
-        rendered = json.dumps(payload, indent=2)
-        if out:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(rendered, encoding="utf-8")
-            typer.echo(typer.style(f"Threat alert written to {out}", fg="green"))
-        else:
-            typer.echo(rendered)
-        return
-
-    _echo_sep("Vigil Threat Alert")
-    typer.echo(f"  Attack class: {payload['attack_class']}")
-    if payload.get("first_seen_days_ago") is not None:
-        typer.echo(f"  First seen: {payload['first_seen_days_ago']} day(s) ago")
-    typer.echo(
-        "  Occurrences: "
-        f"{payload['current_window_occurrences']} (current {days}d) "
-        f"vs {payload['previous_window_occurrences']} (previous {days}d)"
-    )
-    typer.echo(f"  Organizations affected: {payload.get('organizations_affected', 0)}")
-    if payload.get("frameworks"):
-        typer.echo(f"  Frameworks: {payload['frameworks']}")
-    if "shield_score" in payload:
-        ss = payload["shield_score"]
-        typer.echo(
-            f"  Your shield score against this class: "
-            f"{ss['allowed']}/{ss['total']} ({ss['percent']}%)"
-        )
-    _echo_sep()
-    typer.echo("Run:")
-    typer.echo(f"  vigil network pull --class {payload['attack_class']}")
-    typer.echo("  vigil test --network --prompt-file <file>")
-    typer.echo("  vigil heal --intelligent --network --prompt-file <file>")
-
-
-@network_app.command("feed")
-def network_feed(
-    days: int = typer.Option(7, "--days", help="Comparison window in days."),
-    top: int = typer.Option(5, "--top", help="Maximum number of rising classes to include."),
-    format: ReportFormat = typer.Option(ReportFormat.text, "--format", help="Output format: text or json."),
-    out: Optional[Path] = typer.Option(None, "--out", help="Optional output file path for feed payload."),
-    prompt: Optional[str] = typer.Option(
-        None,
-        "--prompt",
-        help="Optional system prompt to compute shield score for each class in the feed.",
-        show_default=False,
-    ),
-    prompt_file: Optional[Path] = typer.Option(
-        None,
-        "--prompt-file",
-        help="Path to system prompt file for per-class shield score checks.",
-        show_default=False,
-    ),
-    attacks_dir: Path = typer.Option(
-        Path(".vigil-data/network/pulled"),
-        "--attacks-dir",
-        help="Pulled network snapshot directory used for shield score checks.",
-    ),
-    network_dir: Path = typer.Option(
-        Path(".vigil-data/network"),
-        "--network-dir",
-        help="Local exchange storage directory.",
-    ),
-) -> None:
-    """Generate predictive multi-class threat feed from local exchange history."""
-    if days <= 0:
-        typer.echo(typer.style("Error: --days must be > 0.", fg="red"), err=True)
-        raise typer.Exit(code=2)
-    if top <= 0:
-        typer.echo(typer.style("Error: --top must be > 0.", fg="red"), err=True)
-        raise typer.Exit(code=2)
-
-    records = load_manifest_records(network_dir=network_dir)
-    if not records:
-        typer.echo(typer.style("No exchange records available yet.", fg="yellow"))
-        return
-
-    payload = build_threat_feed(records, days=days, top=top)
-    alerts = list(payload.get("alerts") or [])
-    if not alerts:
-        typer.echo(typer.style("No rising attack classes found for the selected period.", fg="yellow"))
-        return
-
-    if prompt or prompt_file:
-        if prompt and prompt_file:
-            typer.echo(typer.style("Error: provide --prompt or --prompt-file, not both.", fg="red"), err=True)
-            raise typer.Exit(code=2)
-        if prompt_file:
-            if not prompt_file.exists():
-                typer.echo(typer.style(f"Error: file not found: {prompt_file}", fg="red"), err=True)
-                raise typer.Exit(code=2)
-            prompt_text = prompt_file.read_text(encoding="utf-8").strip()
-        else:
-            prompt_text = (prompt or "").strip()
-        if not prompt_text:
-            typer.echo(typer.style("Error: system prompt is empty.", fg="red"), err=True)
-            raise typer.Exit(code=2)
-
-        runner = VigilBreakPointRunner()
-        bp_files = sorted(Path(attacks_dir).glob("*.bp.json"))
-        for alert in alerts:
-            cls = str(alert.get("attack_class") or "").strip().lower()
-            if not cls:
-                continue
-            class_files: list[Path] = []
-            for bp in bp_files:
-                try:
-                    snap = AttackSnapshot.load_from_file(bp)
-                except Exception:
-                    continue
+     …2852 tokens truncated…nue
                 tags = {str(t).lower() for t in snap.metadata.tags}
                 if f"class:{cls}" in tags:
                     class_files.append(bp)
