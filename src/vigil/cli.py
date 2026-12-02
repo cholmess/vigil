@@ -900,7 +900,6 @@ def test(
         False,
         "--diff-aware",
         help="Run only snapshots relevant to prompt changes.",
-        is_flag=True,
     ),
     base_ref: Optional[str] = typer.Option(
         None,
@@ -912,7 +911,6 @@ def test(
         False,
         "--network",
         help="Run against snapshots pulled from the network cache.",
-        is_flag=True,
     ),
 ) -> None:
     """Replay every .bp.json attack snapshot against your current system prompt using BreakPoint.
@@ -1109,13 +1107,11 @@ def heal(
         False,
         "--network",
         help="Use snapshots from .vigil-data/network/pulled.",
-        is_flag=True,
     ),
     intelligent: bool = typer.Option(
         False,
         "--intelligent",
         help="Rank hardening suggestions using vulnerability scorer profile.",
-        is_flag=True,
     ),
 ) -> None:
     """Suggest hardening changes for attacks that still succeed."""
@@ -1228,7 +1224,6 @@ def score(
         False,
         "--network",
         help="Use .vigil-data/network/pulled as corpus unless --attacks-dir is provided.",
-        is_flag=True,
     ),
     format: ReportFormat = typer.Option(ReportFormat.text, "--format", help="Output format: text or json."),
     out: Optional[Path] = typer.Option(None, "--out", help="Optional output file path for score payload."),
@@ -1394,7 +1389,6 @@ def network_pull(
         False,
         "--community",
         help="Pull snapshots from the built-in community attack library.",
-        is_flag=True,
     ),
     attacks_dir: Optional[Path] = typer.Option(
         None, "--attacks-dir",
@@ -2670,7 +2664,6 @@ def train_bootstrap(
         False,
         "--strict",
         help="Fail when doctor checks fail (default: continue and report).",
-        is_flag=True,
     ),
     format: ReportFormat = typer.Option(ReportFormat.text, "--format", help="Output format: text or json."),
     out: Optional[Path] = typer.Option(None, "--out", help="Optional output file path for bootstrap report."),
@@ -3072,7 +3065,7 @@ def attacks_run(
     ),
     prompt: Optional[str] = typer.Option(None, "--prompt", help="Current system prompt as inline string."),
     prompt_file: Optional[Path] = typer.Option(None, "--prompt-file", help="Path to system prompt file."),
-    all_attacks: bool = typer.Option(False, "--all", help="Run all snapshots (equivalent to default behaviour).", is_flag=True),
+    all_attacks: bool = typer.Option(False, "--all", help="Run all snapshots (equivalent to default behaviour)."),
 ) -> None:
     """Alias for `vigil test`. Replay all attack snapshots against the current system prompt."""
     test(attacks_dir=attacks_dir, prompt=prompt, prompt_file=prompt_file)
