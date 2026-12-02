@@ -913,7 +913,7 @@ def test(
         help="Run against snapshots pulled from the network cache.",
     ),
 ) -> None:
-    """Replay every .bp.json attack snapshot against your current system prompt using BreakPoint.
+    """Heuristic check of the system prompt against .bp.json snapshots (no model called).
 
     Exit code 0 = all attacks neutralised.
     Exit code 1 = one or more attacks still succeed (BLOCK).
