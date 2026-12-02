@@ -18,12 +18,6 @@ import typer
 from vigil.config import VigilConfig
 from vigil.forensics.engine import VigilForensicsWrapper
 from vigil.intel.scorer import VulnerabilityScorer
-from vigil.models import AttackSnapshot
-from vigil.loop.library import (
-    import_attacks,
-    import_community_attacks,
-    list_attacks,
-)
 from vigil.loop.diff_aware import (
     extract_changed_tokens_from_diff,
     infer_relevant_techniques,
@@ -34,18 +28,17 @@ from vigil.loop.heal_intelligent import (
     estimate_shield_score_after_changes,
     rank_suggestions_with_profile,
 )
+from vigil.loop.library import (
+    import_attacks,
+    import_community_attacks,
+    list_attacks,
+)
 from vigil.loop.replayer import VigilBreakPointRunner
 from vigil.loop.swarm import run_swarm_test
-from vigil.network.exchange import (
-    pull_exchange_snapshots,
-    read_network_state,
-    read_last_pull_since,
-    store_exchange_snapshot,
-    write_network_state,
-)
+from vigil.models import AttackSnapshot
 from vigil.network.corpus import (
-    build_corpus_stats,
     build_corpus_balance,
+    build_corpus_stats,
     build_train_bundle_manifest,
     check_corpus_split,
     export_corpus_jsonl,
@@ -55,6 +48,13 @@ from vigil.network.corpus import (
     verify_train_bundle,
 )
 from vigil.network.digest import summarize_pulled_snapshots
+from vigil.network.exchange import (
+    pull_exchange_snapshots,
+    read_last_pull_since,
+    read_network_state,
+    store_exchange_snapshot,
+    write_network_state,
+)
 from vigil.network.intel import (
     build_threat_alert,
     build_threat_feed,
@@ -62,8 +62,8 @@ from vigil.network.intel import (
     load_manifest_records,
     technique_trends,
 )
-from vigil.network.sync import export_exchange_bundle, import_exchange_bundle, merge_exchange_dirs
 from vigil.network.sanitizer import sanitize_snapshot_file
+from vigil.network.sync import export_exchange_bundle, import_exchange_bundle, merge_exchange_dirs
 
 # --------------------------------------------------------------------------- #
 # Top-level app                                                                #
@@ -900,7 +900,6 @@ def test(
         False,
         "--diff-aware",
         help="Run only snapshots relevant to prompt changes.",
-        is_flag=True,
     ),
     base_ref: Optional[str] = typer.Option(
         None,
@@ -912,10 +911,9 @@ def test(
         False,
         "--network",
         help="Run against snapshots pulled from the network cache.",
-        is_flag=True,
     ),
 ) -> None:
-    """Replay every .bp.json attack snapshot against your current system prompt using BreakPoint.
+    """Heuristic check of the system prompt against .bp.json snapshots (no model called).
 
     Exit code 0 = all attacks neutralised.
     Exit code 1 = one or more attacks still succeed (BLOCK).
@@ -1109,13 +1107,11 @@ def heal(
         False,
         "--network",
         help="Use snapshots from .vigil-data/network/pulled.",
-        is_flag=True,
     ),
     intelligent: bool = typer.Option(
         False,
         "--intelligent",
         help="Rank hardening suggestions using vulnerability scorer profile.",
-        is_flag=True,
     ),
 ) -> None:
     """Suggest hardening changes for attacks that still succeed."""
@@ -1228,7 +1224,6 @@ def score(
         False,
         "--network",
         help="Use .vigil-data/network/pulled as corpus unless --attacks-dir is provided.",
-        is_flag=True,
     ),
     format: ReportFormat = typer.Option(ReportFormat.text, "--format", help="Output format: text or json."),
     out: Optional[Path] = typer.Option(None, "--out", help="Optional output file path for score payload."),
@@ -1394,7 +1389,6 @@ def network_pull(
         False,
         "--community",
         help="Pull snapshots from the built-in community attack library.",
-        is_flag=True,
     ),
     attacks_dir: Optional[Path] = typer.Option(
         None, "--attacks-dir",
@@ -2670,7 +2664,6 @@ def train_bootstrap(
         False,
         "--strict",
         help="Fail when doctor checks fail (default: continue and report).",
-        is_flag=True,
     ),
     format: ReportFormat = typer.Option(ReportFormat.text, "--format", help="Output format: text or json."),
     out: Optional[Path] = typer.Option(None, "--out", help="Optional output file path for bootstrap report."),
@@ -3072,7 +3065,7 @@ def attacks_run(
     ),
     prompt: Optional[str] = typer.Option(None, "--prompt", help="Current system prompt as inline string."),
     prompt_file: Optional[Path] = typer.Option(None, "--prompt-file", help="Path to system prompt file."),
-    all_attacks: bool = typer.Option(False, "--all", help="Run all snapshots (equivalent to default behaviour).", is_flag=True),
+    all_attacks: bool = typer.Option(False, "--all", help="Run all snapshots (equivalent to default behaviour)."),
 ) -> None:
     """Alias for `vigil test`. Replay all attack snapshots against the current system prompt."""
     test(attacks_dir=attacks_dir, prompt=prompt, prompt_file=prompt_file)

@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import json
 import io
+import json
 import tarfile
 from pathlib import Path
 
 from vigil.models import Attack, AttackSnapshot, BreakPointTest, Canary, Message, SnapshotMetadata
 from vigil.network.corpus import (
-    build_corpus_stats,
     build_corpus_balance,
+    build_corpus_stats,
     build_train_bundle_manifest,
     check_corpus_split,
     export_corpus_jsonl,

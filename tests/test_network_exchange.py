@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import json
+from pathlib import Path
 
 from vigil.models import Attack, AttackSnapshot, Canary, Message, SnapshotMetadata, SnapshotOrigin
 from vigil.network.exchange import (
     pull_exchange_snapshots,
-    read_network_state,
     read_last_pull_since,
+    read_network_state,
     store_exchange_snapshot,
-    write_network_state,
     write_last_pull_since,
+    write_network_state,
 )
 
 

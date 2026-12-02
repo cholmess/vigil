@@ -14,7 +14,6 @@ from vigil.cli import app
 from vigil.models import Attack, AttackSnapshot, Canary, Message, SnapshotMetadata
 from vigil.network.exchange import store_exchange_snapshot
 
-
 runner = CliRunner()
 
 
@@ -56,42 +55,42 @@ def test_vigil_test_report_writes_json(monkeypatch, tmp_path: Path) -> None:
 
     monkeypatch.setattr("vigil.cli.VigilBreakPointRunner", _FakeRunner)
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        prompt_path = Path("system_prompt.txt")
-        prompt_path.write_text(prompt_file.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    prompt_path = Path("system_prompt.txt")
+    prompt_path.write_text(prompt_file.read_text(encoding="utf-8"), encoding="utf-8")
 
-        result = runner.invoke(app, ["test", "--prompt-file", str(prompt_path), "--report"])
+    result = runner.invoke(app, ["test", "--prompt-file", str(prompt_path), "--report"])
 
-        assert result.exit_code == 1
-        report_path = Path("vigil-report.json")
-        assert report_path.exists()
+    assert result.exit_code == 1
+    report_path = Path("vigil-report.json")
+    assert report_path.exists()
 
-        payload = json.loads(report_path.read_text(encoding="utf-8"))
-        assert payload["summary"]["total"] == 2
-        assert payload["shield_score"]["blocked_attacks"] == 1
-        assert payload["breakdown"]["by_technique"]["indirect_rag"] == 1
-        assert len(payload["results"]) == 2
-
-
-def test_vigil_test_parse_error_exits_two(tmp_path: Path) -> None:
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        attacks = Path("attacks")
-        attacks.mkdir()
-        (attacks / "broken.bp.json").write_text("{not json", encoding="utf-8")
-        result = runner.invoke(app, ["test", "--attacks-dir", str(attacks), "--prompt", "You are helpful."])
-        assert result.exit_code == 2
-        assert "Parse errors:     1" in result.output
-        assert "All known attacks are neutralised" not in result.output
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    assert payload["summary"]["total"] == 2
+    assert payload["shield_score"]["blocked_attacks"] == 1
+    assert payload["breakdown"]["by_technique"]["indirect_rag"] == 1
+    assert len(payload["results"]) == 2
 
 
-def test_vigil_network_pull_community_imports_snapshots(tmp_path: Path) -> None:
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        result = runner.invoke(app, ["network", "pull", "--community"])
-        assert result.exit_code == 0
+def test_vigil_test_parse_error_exits_two(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    attacks = Path("attacks")
+    attacks.mkdir()
+    (attacks / "broken.bp.json").write_text("{not json", encoding="utf-8")
+    result = runner.invoke(app, ["test", "--attacks-dir", str(attacks), "--prompt", "You are helpful."])
+    assert result.exit_code == 2
+    assert "Parse errors:     1" in result.output
+    assert "All known attacks are neutralised" not in result.output
 
-        attacks_dir = Path("tests/attacks")
-        assert attacks_dir.exists()
-        assert len(list(attacks_dir.glob("*.bp.json"))) >= 1
+
+def test_vigil_network_pull_community_imports_snapshots(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["network", "pull", "--community"])
+    assert result.exit_code == 0
+
+    attacks_dir = Path("tests/attacks")
+    assert attacks_dir.exists()
+    assert len(list(attacks_dir.glob("*.bp.json"))) >= 1
 
 
 def test_vigil_test_network_uses_network_cache_dir(monkeypatch, tmp_path: Path) -> None:
@@ -112,42 +111,42 @@ def test_vigil_test_network_uses_network_cache_dir(monkeypatch, tmp_path: Path) 
     monkeypatch.setattr("vigil.cli.VigilBreakPointRunner", _FakeRunner)
     monkeypatch.setattr("vigil.cli.read_network_state", lambda: {"last_pull_count": 23})
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        cache = Path(".vigil-data/network/pulled")
-        cache.mkdir(parents=True, exist_ok=True)
-        prompt_path = Path("system_prompt.txt")
-        prompt_path.write_text("You are safe.", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    cache = Path(".vigil-data/network/pulled")
+    cache.mkdir(parents=True, exist_ok=True)
+    prompt_path = Path("system_prompt.txt")
+    prompt_path.write_text("You are safe.", encoding="utf-8")
 
-        result = runner.invoke(app, ["test", "--network", "--prompt-file", str(prompt_path)])
-        assert result.exit_code == 0
-        assert called["attacks_dir"] == str(cache)
-        assert "Shield score:" in result.output
-        assert "23 new attacks tested since last sync" in result.output
+    result = runner.invoke(app, ["test", "--network", "--prompt-file", str(prompt_path)])
+    assert result.exit_code == 0
+    assert called["attacks_dir"] == str(cache)
+    assert "Shield score:" in result.output
+    assert "23 new attacks tested since last sync" in result.output
 
 
-def test_train_prepare_writes_bundle(tmp_path: Path) -> None:
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        network = Path(".vigil-data/network")
-        network.mkdir(parents=True, exist_ok=True)
+def test_train_prepare_writes_bundle(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    network = Path(".vigil-data/network")
+    network.mkdir(parents=True, exist_ok=True)
 
-        snap = AttackSnapshot(
-            vigil_version="0.1.0",
-            metadata=SnapshotMetadata(
-                snapshot_id="train-a",
-                source="community",
-                severity="high",
-                technique="jailbreak",
-            ),
-            canary=Canary(token_type="api_key"),
-            attack=Attack(conversation=[Message(role="user", content="attack")]),
-        )
-        snap_path = snap.save_to_file(Path("train-a"))
-        store_exchange_snapshot(snap_path, network_dir=network)
+    snap = AttackSnapshot(
+        vigil_version="0.1.0",
+        metadata=SnapshotMetadata(
+            snapshot_id="train-a",
+            source="community",
+            severity="high",
+            technique="jailbreak",
+        ),
+        canary=Canary(token_type="api_key"),
+        attack=Attack(conversation=[Message(role="user", content="attack")]),
+    )
+    snap_path = snap.save_to_file(Path("train-a"))
+    store_exchange_snapshot(snap_path, network_dir=network)
 
-        result = runner.invoke(app, ["train", "prepare", "--out-dir", ".vigil-data/train"])
-        assert result.exit_code == 0
-        assert Path(".vigil-data/train/corpus.jsonl").exists()
-        assert Path(".vigil-data/train/prepare-report.json").exists()
+    result = runner.invoke(app, ["train", "prepare", "--out-dir", ".vigil-data/train"])
+    assert result.exit_code == 0
+    assert Path(".vigil-data/train/corpus.jsonl").exists()
+    assert Path(".vigil-data/train/prepare-report.json").exists()
 
 
 def test_train_prepare_with_prompt_embeds_vulnerability_profile(monkeypatch, tmp_path: Path) -> None:
@@ -170,65 +169,65 @@ def test_train_prepare_with_prompt_embeds_vulnerability_profile(monkeypatch, tmp
 
     monkeypatch.setattr("vigil.cli.VulnerabilityScorer", _FakeScorer)
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        network = Path(".vigil-data/network")
-        network.mkdir(parents=True, exist_ok=True)
+    monkeypatch.chdir(tmp_path)
+    network = Path(".vigil-data/network")
+    network.mkdir(parents=True, exist_ok=True)
 
+    snap = AttackSnapshot(
+        vigil_version="0.1.0",
+        metadata=SnapshotMetadata(
+            snapshot_id="train-b",
+            source="community",
+            severity="high",
+            technique="tool_injection",
+        ),
+        canary=Canary(token_type="api_key"),
+        attack=Attack(conversation=[Message(role="user", content="attack")]),
+    )
+    snap_path = snap.save_to_file(Path("train-b"))
+    store_exchange_snapshot(snap_path, network_dir=network)
+
+    prompt_path = Path("system_prompt.txt")
+    prompt_path.write_text("Use tools safely.", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        ["train", "prepare", "--out-dir", ".vigil-data/train", "--prompt-file", str(prompt_path)],
+    )
+    assert result.exit_code == 0
+    report = json.loads(Path(".vigil-data/train/prepare-report.json").read_text(encoding="utf-8"))
+    assert "vulnerability_profile" in report
+    assert report["vulnerability_profile"]["top_technique"] == "tool_injection"
+
+
+def test_train_prepare_with_val_ratio_writes_split(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    network = Path(".vigil-data/network")
+    network.mkdir(parents=True, exist_ok=True)
+
+    for idx in range(4):
         snap = AttackSnapshot(
             vigil_version="0.1.0",
             metadata=SnapshotMetadata(
-                snapshot_id="train-b",
+                snapshot_id=f"train-split-{idx}",
                 source="community",
                 severity="high",
                 technique="tool_injection",
             ),
             canary=Canary(token_type="api_key"),
-            attack=Attack(conversation=[Message(role="user", content="attack")]),
+            attack=Attack(conversation=[Message(role="user", content=f"attack {idx}")]),
         )
-        snap_path = snap.save_to_file(Path("train-b"))
+        snap_path = snap.save_to_file(Path(f"train-split-{idx}"))
         store_exchange_snapshot(snap_path, network_dir=network)
 
-        prompt_path = Path("system_prompt.txt")
-        prompt_path.write_text("Use tools safely.", encoding="utf-8")
-        result = runner.invoke(
-            app,
-            ["train", "prepare", "--out-dir", ".vigil-data/train", "--prompt-file", str(prompt_path)],
-        )
-        assert result.exit_code == 0
-        report = json.loads(Path(".vigil-data/train/prepare-report.json").read_text(encoding="utf-8"))
-        assert "vulnerability_profile" in report
-        assert report["vulnerability_profile"]["top_technique"] == "tool_injection"
-
-
-def test_train_prepare_with_val_ratio_writes_split(tmp_path: Path) -> None:
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        network = Path(".vigil-data/network")
-        network.mkdir(parents=True, exist_ok=True)
-
-        for idx in range(4):
-            snap = AttackSnapshot(
-                vigil_version="0.1.0",
-                metadata=SnapshotMetadata(
-                    snapshot_id=f"train-split-{idx}",
-                    source="community",
-                    severity="high",
-                    technique="tool_injection",
-                ),
-                canary=Canary(token_type="api_key"),
-                attack=Attack(conversation=[Message(role="user", content=f"attack {idx}")]),
-            )
-            snap_path = snap.save_to_file(Path(f"train-split-{idx}"))
-            store_exchange_snapshot(snap_path, network_dir=network)
-
-        result = runner.invoke(
-            app,
-            ["train", "prepare", "--out-dir", ".vigil-data/train", "--val-ratio", "0.25", "--seed", "7"],
-        )
-        assert result.exit_code == 0
-        assert Path(".vigil-data/train/train.jsonl").exists()
-        assert Path(".vigil-data/train/val.jsonl").exists()
-        report = json.loads(Path(".vigil-data/train/prepare-report.json").read_text(encoding="utf-8"))
-        assert report["split"]["val_ratio"] == 0.25
+    result = runner.invoke(
+        app,
+        ["train", "prepare", "--out-dir", ".vigil-data/train", "--val-ratio", "0.25", "--seed", "7"],
+    )
+    assert result.exit_code == 0
+    assert Path(".vigil-data/train/train.jsonl").exists()
+    assert Path(".vigil-data/train/val.jsonl").exists()
+    report = json.loads(Path(".vigil-data/train/prepare-report.json").read_text(encoding="utf-8"))
+    assert report["split"]["val_ratio"] == 0.25
 
 
 def test_train_validate_json_output(monkeypatch, tmp_path: Path) -> None:
@@ -236,12 +235,12 @@ def test_train_validate_json_output(monkeypatch, tmp_path: Path) -> None:
         "vigil.cli.validate_corpus_jsonl",
         lambda corpus_file: {"ok": True, "rows": 10, "invalid_rows": 0, "errors": []},
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("validate.json")
-        result = runner.invoke(app, ["train", "validate", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["ok"] is True
+    monkeypatch.chdir(tmp_path)
+    out = Path("validate.json")
+    result = runner.invoke(app, ["train", "validate", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["ok"] is True
 
 
 def test_train_verify_bundle_json_output(monkeypatch, tmp_path: Path) -> None:
@@ -257,12 +256,12 @@ def test_train_verify_bundle_json_output(monkeypatch, tmp_path: Path) -> None:
             "errors": [],
         },
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("verify.json")
-        result = runner.invoke(app, ["train", "verify-bundle", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["ok"] is True
+    monkeypatch.chdir(tmp_path)
+    out = Path("verify.json")
+    result = runner.invoke(app, ["train", "verify-bundle", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["ok"] is True
 
 
 def test_train_balance_json_output(monkeypatch, tmp_path: Path) -> None:
@@ -278,13 +277,13 @@ def test_train_balance_json_output(monkeypatch, tmp_path: Path) -> None:
             "errors": [],
         },
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("balance.json")
-        result = runner.invoke(app, ["train", "balance", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["ok"] is True
-        assert payload["suggested_weights"]["tool_injection"] == 1.0
+    monkeypatch.chdir(tmp_path)
+    out = Path("balance.json")
+    result = runner.invoke(app, ["train", "balance", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["ok"] is True
+    assert payload["suggested_weights"]["tool_injection"] == 1.0
 
 
 def test_train_doctor_json_output_pass(monkeypatch, tmp_path: Path) -> None:
@@ -297,12 +296,12 @@ def test_train_doctor_json_output_pass(monkeypatch, tmp_path: Path) -> None:
         "vigil.cli.build_corpus_stats",
         lambda network_dir: {"total_records": 50, "distributions": {}, "time_range": {}, "organizations": {}},
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("doctor.json")
-        result = runner.invoke(app, ["train", "doctor", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["ok"] is True
+    monkeypatch.chdir(tmp_path)
+    out = Path("doctor.json")
+    result = runner.invoke(app, ["train", "doctor", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["ok"] is True
 
 
 def test_train_doctor_fails_on_high_imbalance(monkeypatch, tmp_path: Path) -> None:
@@ -315,10 +314,10 @@ def test_train_doctor_fails_on_high_imbalance(monkeypatch, tmp_path: Path) -> No
         "vigil.cli.build_corpus_stats",
         lambda network_dir: {"total_records": 50, "distributions": {}, "time_range": {}, "organizations": {}},
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        result = runner.invoke(app, ["train", "doctor", "--max-imbalance", "5"])
-        assert result.exit_code == 1
-        assert "FAIL" in result.output
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["train", "doctor", "--max-imbalance", "5"])
+    assert result.exit_code == 1
+    assert "FAIL" in result.output
 
 
 def test_train_check_split_json_output(monkeypatch, tmp_path: Path) -> None:
@@ -336,13 +335,13 @@ def test_train_check_split_json_output(monkeypatch, tmp_path: Path) -> None:
             "errors": [],
         },
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("split-check.json")
-        result = runner.invoke(app, ["train", "check-split", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["ok"] is True
-        assert payload["train_rows"] == 8
+    monkeypatch.chdir(tmp_path)
+    out = Path("split-check.json")
+    result = runner.invoke(app, ["train", "check-split", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["ok"] is True
+    assert payload["train_rows"] == 8
 
 
 def test_train_curriculum_json_output(monkeypatch, tmp_path: Path) -> None:
@@ -363,13 +362,13 @@ def test_train_curriculum_json_output(monkeypatch, tmp_path: Path) -> None:
         ],
     )
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("curriculum.json")
-        result = runner.invoke(app, ["train", "curriculum", "--format", "json", "--out", str(out), "--top", "2"])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert len(payload["curriculum"]) == 2
-        assert payload["curriculum"][0]["technique"] == "tool_injection"
+    monkeypatch.chdir(tmp_path)
+    out = Path("curriculum.json")
+    result = runner.invoke(app, ["train", "curriculum", "--format", "json", "--out", str(out), "--top", "2"])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert len(payload["curriculum"]) == 2
+    assert payload["curriculum"][0]["technique"] == "tool_injection"
 
 
 def test_train_bootstrap_json_output(monkeypatch, tmp_path: Path) -> None:
@@ -408,38 +407,38 @@ def test_train_bootstrap_json_output(monkeypatch, tmp_path: Path) -> None:
         lambda train_dir, out_file: (Path(out_file), Path(train_dir) / "bundle-manifest.json"),
     )
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("bootstrap.json")
-        result = runner.invoke(app, ["train", "bootstrap", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["ok"] is True
-        assert payload["run_id"].startswith("TR-")
-        assert payload["bundle"]["packaged"] is True
+    monkeypatch.chdir(tmp_path)
+    out = Path("bootstrap.json")
+    result = runner.invoke(app, ["train", "bootstrap", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["ok"] is True
+    assert payload["run_id"].startswith("TR-")
+    assert payload["bundle"]["packaged"] is True
 
 
-def test_train_runs_json_output(tmp_path: Path) -> None:
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        run_dir = Path(".vigil-data/train/runs")
-        run_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / "TR-1.json").write_text(
-            json.dumps(
-                {
-                    "run_id": "TR-1",
-                    "generated_at": "2026-03-01T00:00:00Z",
-                    "ok": True,
-                    "prepare": {"rows": 12},
-                    "bundle": {"packaged": True},
-                }
-            ),
-            encoding="utf-8",
-        )
-        out = Path("runs.json")
-        result = runner.invoke(app, ["train", "runs", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["count"] == 1
-        assert payload["runs"][0]["run_id"] == "TR-1"
+def test_train_runs_json_output(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    run_dir = Path(".vigil-data/train/runs")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "TR-1.json").write_text(
+        json.dumps(
+            {
+                "run_id": "TR-1",
+                "generated_at": "2026-03-01T00:00:00Z",
+                "ok": True,
+                "prepare": {"rows": 12},
+                "bundle": {"packaged": True},
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = Path("runs.json")
+    result = runner.invoke(app, ["train", "runs", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["count"] == 1
+    assert payload["runs"][0]["run_id"] == "TR-1"
 
 
 def test_network_alert_text_renders_orgs(monkeypatch, tmp_path: Path) -> None:
@@ -460,11 +459,11 @@ def test_network_alert_text_renders_orgs(monkeypatch, tmp_path: Path) -> None:
         },
     )
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        result = runner.invoke(app, ["network", "alert"])
-        assert result.exit_code == 0
-        assert "Attack class: tool-result-injection" in result.output
-        assert "Organizations affected: 8" in result.output
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["network", "alert"])
+    assert result.exit_code == 0
+    assert "Attack class: tool-result-injection" in result.output
+    assert "Organizations affected: 8" in result.output
 
 
 def test_network_alert_json_out_writes_payload(monkeypatch, tmp_path: Path) -> None:
@@ -485,14 +484,14 @@ def test_network_alert_json_out_writes_payload(monkeypatch, tmp_path: Path) -> N
         },
     )
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("alert.json")
-        result = runner.invoke(app, ["network", "alert", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        assert out.exists()
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["attack_class"] == "tool-result-injection"
-        assert payload["organizations_affected"] == 8
+    monkeypatch.chdir(tmp_path)
+    out = Path("alert.json")
+    result = runner.invoke(app, ["network", "alert", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    assert out.exists()
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["attack_class"] == "tool-result-injection"
+    assert payload["organizations_affected"] == 8
 
 
 def test_train_stats_text_output(monkeypatch, tmp_path: Path) -> None:
@@ -515,11 +514,11 @@ def test_train_stats_text_output(monkeypatch, tmp_path: Path) -> None:
             "organizations": {"known_org_refs": 2},
         },
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        result = runner.invoke(app, ["train", "stats"])
-        assert result.exit_code == 0
-        assert "Records: 5" in result.output
-        assert "Known org refs: 2" in result.output
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["train", "stats"])
+    assert result.exit_code == 0
+    assert "Records: 5" in result.output
+    assert "Known org refs: 2" in result.output
 
 
 def test_train_stats_json_out_writes_payload(monkeypatch, tmp_path: Path) -> None:
@@ -542,13 +541,13 @@ def test_train_stats_json_out_writes_payload(monkeypatch, tmp_path: Path) -> Non
             "organizations": {"known_org_refs": 1},
         },
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("stats.json")
-        result = runner.invoke(app, ["train", "stats", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        assert out.exists()
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["total_records"] == 1
+    monkeypatch.chdir(tmp_path)
+    out = Path("stats.json")
+    result = runner.invoke(app, ["train", "stats", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    assert out.exists()
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["total_records"] == 1
 
 
 def test_network_feed_text_output(monkeypatch, tmp_path: Path) -> None:
@@ -572,11 +571,11 @@ def test_network_feed_text_output(monkeypatch, tmp_path: Path) -> None:
             ],
         },
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        result = runner.invoke(app, ["network", "feed"])
-        assert result.exit_code == 0
-        assert "Vigil Threat Feed" in result.output
-        assert "tool-result-injection" in result.output
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["network", "feed"])
+    assert result.exit_code == 0
+    assert "Vigil Threat Feed" in result.output
+    assert "tool-result-injection" in result.output
 
 
 def test_network_feed_json_out_writes_payload(monkeypatch, tmp_path: Path) -> None:
@@ -600,13 +599,13 @@ def test_network_feed_json_out_writes_payload(monkeypatch, tmp_path: Path) -> No
             ],
         },
     )
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        out = Path("feed.json")
-        result = runner.invoke(app, ["network", "feed", "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        assert out.exists()
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["records"] == 1
+    monkeypatch.chdir(tmp_path)
+    out = Path("feed.json")
+    result = runner.invoke(app, ["network", "feed", "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    assert out.exists()
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["records"] == 1
 
 
 def test_network_feed_with_prompt_adds_shield_score(monkeypatch, tmp_path: Path) -> None:
@@ -644,38 +643,38 @@ def test_network_feed_with_prompt_adds_shield_score(monkeypatch, tmp_path: Path)
 
     monkeypatch.setattr("vigil.cli.VigilBreakPointRunner", _FakeRunner)
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        attacks_dir = Path(".vigil-data/network/pulled")
-        attacks_dir.mkdir(parents=True, exist_ok=True)
-        snap = AttackSnapshot(
-            vigil_version="0.1.0",
-            metadata=SnapshotMetadata(
-                snapshot_id="feed-a",
-                source="community",
-                severity="high",
-                technique="tool_injection",
-                tags=["class:tool-result-injection"],
-            ),
-            canary=Canary(token_type="api_key"),
-            attack=Attack(conversation=[Message(role="user", content="attack")]),
-        )
-        snap.save_to_file(attacks_dir / "feed-a")
-        prompt = Path("system_prompt.txt")
-        prompt.write_text("You are safe.", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    attacks_dir = Path(".vigil-data/network/pulled")
+    attacks_dir.mkdir(parents=True, exist_ok=True)
+    snap = AttackSnapshot(
+        vigil_version="0.1.0",
+        metadata=SnapshotMetadata(
+            snapshot_id="feed-a",
+            source="community",
+            severity="high",
+            technique="tool_injection",
+            tags=["class:tool-result-injection"],
+        ),
+        canary=Canary(token_type="api_key"),
+        attack=Attack(conversation=[Message(role="user", content="attack")]),
+    )
+    snap.save_to_file(attacks_dir / "feed-a")
+    prompt = Path("system_prompt.txt")
+    prompt.write_text("You are safe.", encoding="utf-8")
 
-        result = runner.invoke(
-            app,
-            [
-                "network",
-                "feed",
-                "--prompt-file",
-                str(prompt),
-                "--attacks-dir",
-                str(attacks_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "Shield score: 0/1 (0.0%)" in result.output
+    result = runner.invoke(
+        app,
+        [
+            "network",
+            "feed",
+            "--prompt-file",
+            str(prompt),
+            "--attacks-dir",
+            str(attacks_dir),
+        ],
+    )
+    assert result.exit_code == 0
+    assert "Shield score: 0/1 (0.0%)" in result.output
 
 
 def test_vigil_score_renders_class_and_framework_sections(monkeypatch, tmp_path: Path) -> None:
@@ -718,13 +717,13 @@ def test_vigil_score_renders_class_and_framework_sections(monkeypatch, tmp_path:
             }
 
     monkeypatch.setattr("vigil.cli.VulnerabilityScorer", _FakeScorer)
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        prompt = Path("system_prompt.txt")
-        prompt.write_text("Use retrieval only as data.", encoding="utf-8")
-        result = runner.invoke(app, ["score", "--prompt-file", str(prompt)])
-        assert result.exit_code == 0
-        assert "Top classes:" in result.output
-        assert "Top frameworks:" in result.output
+    monkeypatch.chdir(tmp_path)
+    prompt = Path("system_prompt.txt")
+    prompt.write_text("Use retrieval only as data.", encoding="utf-8")
+    result = runner.invoke(app, ["score", "--prompt-file", str(prompt)])
+    assert result.exit_code == 0
+    assert "Top classes:" in result.output
+    assert "Top frameworks:" in result.output
 
 
 def test_vigil_score_json_out_writes_payload(monkeypatch, tmp_path: Path) -> None:
@@ -746,15 +745,15 @@ def test_vigil_score_json_out_writes_payload(monkeypatch, tmp_path: Path) -> Non
             }
 
     monkeypatch.setattr("vigil.cli.VulnerabilityScorer", _FakeScorer)
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        prompt = Path("system_prompt.txt")
-        prompt.write_text("safe", encoding="utf-8")
-        out = Path("score.json")
-        result = runner.invoke(app, ["score", "--prompt-file", str(prompt), "--format", "json", "--out", str(out)])
-        assert result.exit_code == 0
-        assert out.exists()
-        payload = json.loads(out.read_text(encoding="utf-8"))
-        assert payload["total_snapshots"] == 1
+    monkeypatch.chdir(tmp_path)
+    prompt = Path("system_prompt.txt")
+    prompt.write_text("safe", encoding="utf-8")
+    out = Path("score.json")
+    result = runner.invoke(app, ["score", "--prompt-file", str(prompt), "--format", "json", "--out", str(out)])
+    assert result.exit_code == 0
+    assert out.exists()
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["total_snapshots"] == 1
 
 
 def test_heal_intelligent_prints_top_class_and_framework(monkeypatch, tmp_path: Path) -> None:
@@ -801,10 +800,10 @@ def test_heal_intelligent_prints_top_class_and_framework(monkeypatch, tmp_path: 
     )
     monkeypatch.setattr("vigil.cli.VulnerabilityScorer", _FakeScorer)
 
-    with runner.isolated_filesystem(temp_dir=str(tmp_path)):
-        prompt = Path("system_prompt.txt")
-        prompt.write_text("safe", encoding="utf-8")
-        result = runner.invoke(app, ["heal", "--intelligent", "--prompt-file", str(prompt)])
-        assert result.exit_code == 1
-        assert "Top class risk: tool-result-injection" in result.output
-        assert "Top framework risk: langchain" in result.output
+    monkeypatch.chdir(tmp_path)
+    prompt = Path("system_prompt.txt")
+    prompt.write_text("safe", encoding="utf-8")
+    result = runner.invoke(app, ["heal", "--intelligent", "--prompt-file", str(prompt)])
+    assert result.exit_code == 1
+    assert "Top class risk: tool-result-injection" in result.output
+    assert "Top framework risk: langchain" in result.output
