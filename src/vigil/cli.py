@@ -18,12 +18,6 @@ import typer
 from vigil.config import VigilConfig
 from vigil.forensics.engine import VigilForensicsWrapper
 from vigil.intel.scorer import VulnerabilityScorer
-from vigil.models import AttackSnapshot
-from vigil.loop.library import (
-    import_attacks,
-    import_community_attacks,
-    list_attacks,
-)
 from vigil.loop.diff_aware import (
     extract_changed_tokens_from_diff,
     infer_relevant_techniques,
@@ -34,18 +28,17 @@ from vigil.loop.heal_intelligent import (
     estimate_shield_score_after_changes,
     rank_suggestions_with_profile,
 )
+from vigil.loop.library import (
+    import_attacks,
+    import_community_attacks,
+    list_attacks,
+)
 from vigil.loop.replayer import VigilBreakPointRunner
 from vigil.loop.swarm import run_swarm_test
-from vigil.network.exchange import (
-    pull_exchange_snapshots,
-    read_network_state,
-    read_last_pull_since,
-    store_exchange_snapshot,
-    write_network_state,
-)
+from vigil.models import AttackSnapshot
 from vigil.network.corpus import (
-    build_corpus_stats,
     build_corpus_balance,
+    build_corpus_stats,
     build_train_bundle_manifest,
     check_corpus_split,
     export_corpus_jsonl,
@@ -55,6 +48,13 @@ from vigil.network.corpus import (
     verify_train_bundle,
 )
 from vigil.network.digest import summarize_pulled_snapshots
+from vigil.network.exchange import (
+    pull_exchange_snapshots,
+    read_last_pull_since,
+    read_network_state,
+    store_exchange_snapshot,
+    write_network_state,
+)
 from vigil.network.intel import (
     build_threat_alert,
     build_threat_feed,
@@ -62,8 +62,8 @@ from vigil.network.intel import (
     load_manifest_records,
     technique_trends,
 )
-from vigil.network.sync import export_exchange_bundle, import_exchange_bundle, merge_exchange_dirs
 from vigil.network.sanitizer import sanitize_snapshot_file
+from vigil.network.sync import export_exchange_bundle, import_exchange_bundle, merge_exchange_dirs
 
 # --------------------------------------------------------------------------- #
 # Top-level app                                                                #

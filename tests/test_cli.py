@@ -14,7 +14,6 @@ from vigil.cli import app
 from vigil.models import Attack, AttackSnapshot, Canary, Message, SnapshotMetadata
 from vigil.network.exchange import store_exchange_snapshot
 
-
 runner = CliRunner()
 
 

@@ -16,8 +16,8 @@ from vigil.loop.exporter import VigilCanariWrapper
 from vigil.loop.replayer import VigilBreakPointRunner
 from vigil.models import (
     Attack,
-    AttackTechnique,
     AttackSnapshot,
+    AttackTechnique,
     BreakPointBaseline,
     BreakPointTest,
     Canary,

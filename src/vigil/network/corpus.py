@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import tarfile
-import hashlib
 import tempfile
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from vigil.network.exchange import pull_exchange_snapshots
 from vigil.models import AttackSnapshot
+from vigil.network.exchange import pull_exchange_snapshots
 
 
 def _parse_iso8601(value: str | None) -> datetime | None:
